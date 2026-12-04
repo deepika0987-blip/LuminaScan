@@ -11,6 +11,7 @@ import com.example.domain.model.OcrLine
 import com.example.domain.model.OfflineLanguagePack
 import com.example.domain.model.WordVerificationStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -146,11 +147,19 @@ class DocumentRepository(
         val docDir = File(docsRootDir, docId).apply { if (!exists()) mkdirs() }
         val origFile = File(docDir, "orig_$pageIndex.jpg")
         val enhFile = File(docDir, "enh_$pageIndex.jpg")
-        FileOutputStream(origFile).use { out ->
-            original.compress(Bitmap.CompressFormat.JPEG, 92, out)
-        }
-        FileOutputStream(enhFile).use { out ->
-            enhanced.compress(Bitmap.CompressFormat.JPEG, 94, out)
+        kotlinx.coroutines.coroutineScope {
+            val a = async {
+                FileOutputStream(origFile).use { out ->
+                    original.compress(Bitmap.CompressFormat.JPEG, 86, out)
+                }
+            }
+            val b = async {
+                FileOutputStream(enhFile).use { out ->
+                    enhanced.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                }
+            }
+            a.await()
+            b.await()
         }
         origFile.absolutePath to enhFile.absolutePath
     }

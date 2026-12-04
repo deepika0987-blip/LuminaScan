@@ -14,6 +14,8 @@ import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -51,17 +53,19 @@ class LocalOcrEngine {
     suspend fun recognizeLines(
         bitmap: Bitmap,
         scriptPreference: ScriptPreference
-    ): List<RawOcrLine> {
+    ): List<RawOcrLine> = coroutineScope {
         val w = bitmap.width.toFloat().coerceAtLeast(1f)
         val h = bitmap.height.toFloat().coerceAtLeast(1f)
         val input = InputImage.fromBitmap(bitmap, 0)
 
-        return when (scriptPreference) {
+        when (scriptPreference) {
             ScriptPreference.LATIN -> extractLines(runLatin(input), w, h)
             ScriptPreference.DEVANAGARI -> extractLines(runDevanagari(input), w, h)
             ScriptPreference.AUTO, ScriptPreference.BILINGUAL -> {
-                val latinText = runLatin(input)
-                val devanagariText = runDevanagari(input)
+                val latinDeferred = async { runLatin(input) }
+                val devanagariDeferred = async { runDevanagari(input) }
+                val latinText = latinDeferred.await()
+                val devanagariText = devanagariDeferred.await()
                 mergeDualScriptLines(
                     latinLines = extractLines(latinText, w, h),
                     devanagariLines = extractLines(devanagariText, w, h)

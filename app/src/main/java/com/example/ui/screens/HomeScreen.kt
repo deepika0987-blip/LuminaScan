@@ -10,7 +10,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,8 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.FactCheck
@@ -39,7 +42,9 @@ import androidx.compose.material.icons.filled.ManageSearch
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,7 +52,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,18 +70,24 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.model.AiProviderConfig
 import com.example.domain.model.DocumentSourceType
 import com.example.domain.model.DocumentSummary
+import com.example.domain.model.OcrEngineMode
 import com.example.domain.model.PipelineStage
 import com.example.domain.model.ProcessingProgress
+import com.example.domain.model.SpeedOptimizationMode
 import com.example.ui.theme.VerifiedGreen
 
 @Composable
 fun HomeScreen(
     config: AiProviderConfig,
+    isOnline: Boolean,
     recentDocuments: List<DocumentSummary>,
     progress: ProcessingProgress,
     onQuickPdfUpload: (Uri, String) -> Unit,
     onQuickImageUpload: (Uri, String, DocumentSourceType) -> Unit,
     onQuickExternalFileAnalyze: (Uri) -> Unit,
+    onBatchImagesCombined: (List<Uri>, String) -> Unit,
+    onBatchMixedFiles: (List<Uri>) -> Unit,
+    onToggleSpeedMode: (SpeedOptimizationMode) -> Unit,
     onCancelProcessing: () -> Unit,
     onScanClick: () -> Unit,
     onImportPdfClick: () -> Unit,
@@ -89,6 +105,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val totalPendingIssues = recentDocuments.sumOf { it.errorWordCount + it.lowConfidenceCount + it.unreadableWordCount }
     val continueDoc = recentDocuments.firstOrNull()
+    var showBatchDialog by remember { mutableStateOf(false) }
 
     val anyFilePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -121,10 +138,87 @@ fun HomeScreen(
         }
     }
 
+    val batchPhotosCombinedPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = 25)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onBatchImagesCombined(uris, "Batch_Scan_${uris.size}_Pages")
+        }
+    }
+
+    val batchPhotosSeparatePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = 25)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onBatchMixedFiles(uris)
+        }
+    }
+
+    val batchFilesPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onBatchMixedFiles(uris)
+        }
+    }
+
     val isBusy = progress.stage != PipelineStage.IDLE &&
         progress.stage != PipelineStage.COMPLETED &&
         progress.stage != PipelineStage.CANCELLED &&
         progress.stage != PipelineStage.ERROR
+
+    if (showBatchDialog) {
+        AlertDialog(
+            onDismissRequest = { showBatchDialog = false },
+            containerColor = Color.White,
+            title = { Text("Batch Upload (Fast AI Queue)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Upload multiple photos or documents at once. Pages are processed concurrently with AI fast optimization.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            showBatchDialog = false
+                            batchPhotosCombinedPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("batch_photos_combined_button")
+                    ) {
+                        Text("Multiple Photos → 1 Document")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showBatchDialog = false
+                            batchPhotosSeparatePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("batch_photos_separate_button")
+                    ) {
+                        Text("Multiple Photos → Separate Docs")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showBatchDialog = false
+                            batchFilesPicker.launch(arrayOf("application/pdf", "image/*", "*/*"))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("batch_files_picker_button")
+                    ) {
+                        Text("Multiple PDFs / Files")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBatchDialog = false }) { Text("Close") }
+            }
+        )
+    }
 
     LazyColumn(
         modifier = modifier
@@ -156,19 +250,31 @@ fun HomeScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.clickable(onClick = onCloudSettingsClick)
                 ) {
-                    Text(
-                        text = config.engineMode.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = VerifiedGreen,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            if (isOnline && config.engineMode != OcrEngineMode.OFFLINE) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                            contentDescription = null,
+                            tint = if (isOnline && config.engineMode != OcrEngineMode.OFFLINE) VerifiedGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (isOnline && config.engineMode != OcrEngineMode.OFFLINE) "Online OCR" else "Offline Mode",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isOnline && config.engineMode != OcrEngineMode.OFFLINE) VerifiedGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
 
-        // Classic Upload Any File / Doc Box
+        // Classic Upload Any File / Doc + Batch Upload Box
         item {
             Surface(
                 color = Color.White,
@@ -179,13 +285,13 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier.padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
                         Icons.Default.UploadFile,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -194,7 +300,7 @@ fun HomeScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Choose any PDF, photo, scan, or text file to extract, analyze & listen.",
+                            text = "Fast AI scan for single or batch PDFs, photos & docs.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -214,6 +320,20 @@ fun HomeScreen(
                         Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Choose File (PDF / Image / Doc)")
+                    }
+
+                    FilledTonalButton(
+                        onClick = { showBatchDialog = true },
+                        enabled = !isBusy,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("home_batch_upload_button")
+                    ) {
+                        Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Batch Upload (Multiple Photos / Files)")
                     }
 
                     Row(
@@ -249,11 +369,81 @@ fun HomeScreen(
                             Text("Photo")
                         }
                     }
+
+                    // Quick AI Speed & Internet Toggle Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val isTurbo = config.speedMode == SpeedOptimizationMode.AI_TURBO
+                        Surface(
+                            color = if (isTurbo) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    onToggleSpeedMode(
+                                        if (isTurbo) SpeedOptimizationMode.BALANCED else SpeedOptimizationMode.AI_TURBO
+                                    )
+                                }
+                                .testTag("toggle_ai_speed_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Bolt,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = config.speedMode.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onCloudSettingsClick)
+                                .testTag("internet_ocr_status_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.CloudQueue,
+                                    contentDescription = null,
+                                    tint = if (isOnline) VerifiedGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isOnline && config.engineMode != OcrEngineMode.OFFLINE) "Internet AI: On" else "Local Fast",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        if (isBusy) {
+        if (isBusy || progress.stage == PipelineStage.COMPLETED) {
             item {
                 PipelineProgressBanner(progress = progress, onCancel = onCancelProcessing)
             }
@@ -284,8 +474,8 @@ fun HomeScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                     ClassicMenuRow(
                         icon = Icons.Default.Image,
-                        title = "Image Enhancer & OCR",
-                        subtitle = "Before/after deblur, shadow removal & deskew",
+                        title = "Image Enhancer & Batch Photos",
+                        subtitle = "Before/after deblur, shadow removal & batch OCR",
                         testTag = "home_image_to_text_button",
                         onClick = onImageToTextClick
                     )
@@ -431,8 +621,8 @@ fun HomeScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                     ClassicMenuRow(
                         icon = Icons.Default.CloudQueue,
-                        title = "OCR Engine & Privacy Mode",
-                        subtitle = config.engineMode.label,
+                        title = "Internet OCR, AI Speed & Privacy",
+                        subtitle = "${config.engineMode.label} • ${config.speedMode.label}",
                         testTag = "chip_cloud_settings",
                         onClick = onCloudSettingsClick
                     )

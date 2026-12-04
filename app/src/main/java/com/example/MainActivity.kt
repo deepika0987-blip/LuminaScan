@@ -250,6 +250,7 @@ fun LuminaScanAppRoot(
                     composable<HomeRoute> {
                         HomeScreen(
                             config = config,
+                            isOnline = viewModel.isNetworkAvailable(),
                             recentDocuments = library,
                             progress = progress,
                             onQuickPdfUpload = { uri, title ->
@@ -266,6 +267,21 @@ fun LuminaScanAppRoot(
                                 viewModel.analyzeExternalFileUri(uri)
                                 navController.navigate(DocAnalysisRoute(null))
                             },
+                            onBatchImagesCombined = { uris, title ->
+                                viewModel.startBatchImagesCombined(uris, title) { newDocId ->
+                                    navController.navigate(SmartOcrRoute(newDocId))
+                                }
+                            },
+                            onBatchMixedFiles = { uris ->
+                                viewModel.startBatchMixedFiles(uris) { lastDocId ->
+                                    if (lastDocId != null) {
+                                        navController.navigate(SmartOcrRoute(lastDocId))
+                                    } else {
+                                        navController.navigate(LibraryRoute)
+                                    }
+                                }
+                            },
+                            onToggleSpeedMode = { mode -> viewModel.updateSpeedMode(mode) },
                             onCancelProcessing = { viewModel.cancelProcessing() },
                             onScanClick = { navController.navigate(ScanRoute) },
                             onImportPdfClick = { navController.navigate(ImportPdfRoute) },
@@ -315,6 +331,11 @@ fun LuminaScanAppRoot(
                             progress = progress,
                             onImageReadyForOcr = { uri, title, src ->
                                 viewModel.startImageProcessing(uri, title, src) { newDocId ->
+                                    navController.navigate(SmartOcrRoute(newDocId))
+                                }
+                            },
+                            onBatchPhotosSelected = { uris, title ->
+                                viewModel.startBatchImagesCombined(uris, title) { newDocId ->
                                     navController.navigate(SmartOcrRoute(newDocId))
                                 }
                             },
@@ -443,9 +464,21 @@ fun LuminaScanAppRoot(
                     composable<CloudAiSettingsRoute> {
                         CloudAiSettingsScreen(
                             config = config,
+                            isOnline = viewModel.isNetworkAvailable(),
                             onModeChange = { viewModel.updateEngineMode(it) },
-                            onSaveProvider = { name, url, key, model, ask, enabled, voice ->
-                                viewModel.updateAiProviderConfig(name, url, key, model, ask, enabled, voice)
+                            onSaveProvider = { speedMode, providerType, name, url, key, model, ask, enabled, onlineProof, voice ->
+                                viewModel.updateAiProviderConfig(
+                                    speedMode = speedMode,
+                                    providerType = providerType,
+                                    providerName = name,
+                                    endpointUrl = url,
+                                    apiKey = key,
+                                    modelId = model,
+                                    askPermissionBeforeUpload = ask,
+                                    cloudComparisonEnabled = enabled,
+                                    onlineProofreadEnabled = onlineProof,
+                                    preferOnlineVoice = voice
+                                )
                             }
                         )
                     }

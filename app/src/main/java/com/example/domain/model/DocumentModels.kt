@@ -4,9 +4,16 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class OcrEngineMode(val label: String, val subtitle: String) {
-    AUTO("Auto Smart", "Uses offline ML Kit locally; escalates to configured cloud AI only when permitted and needed"),
+    AUTO("Auto Smart (Online + Offline)", "Fast local OCR + free online LanguageTool/Cloud verification when internet is connected"),
     OFFLINE("Offline Only", "100% on-device OCR & voice. Private documents never leave your device"),
-    ONLINE_AI("Cloud AI Compare", "Multi-pass local OCR + user-configured Vision AI comparison")
+    ONLINE_AI("Online Internet OCR", "Connects over internet for online OCR proofreading & configured Vision/OCR API")
+}
+
+@Serializable
+enum class SpeedOptimizationMode(val label: String, val subtitle: String) {
+    AI_TURBO("AI Turbo Fast", "Smart triage skips heavy filters on clean scans & batches error checks (fastest)"),
+    BALANCED("Balanced Smart", "Enhances uneven lighting/tilt + parallel multi-script OCR"),
+    DEEP_ACCURACY("Deep Cleanup", "Maximum resolution deblur, denoise & full inspection")
 }
 
 @Serializable
@@ -159,12 +166,15 @@ data class OfflineLanguagePack(
 @Serializable
 data class AiProviderConfig(
     val engineMode: OcrEngineMode = OcrEngineMode.AUTO,
-    val providerName: String = "Offline Local Engine (No Cloud Key)",
+    val speedMode: SpeedOptimizationMode = SpeedOptimizationMode.AI_TURBO,
+    val providerType: String = "OPENAI_VISION",
+    val providerName: String = "Online Auto (Free Proofread + Optional Vision Key)",
     val endpointUrl: String = "",
     val apiKey: String = "",
     val modelId: String = "",
     val askPermissionBeforeUpload: Boolean = true,
     val cloudComparisonEnabled: Boolean = false,
+    val onlineProofreadEnabled: Boolean = true,
     val preferOnlineVoiceWhenAvailable: Boolean = true,
     val scriptPreference: ScriptPreference = ScriptPreference.AUTO,
     val autoDetectLanguage: Boolean = true,
@@ -179,10 +189,10 @@ enum class PipelineStage(val title: String, val stepNumber: Int, val totalSteps:
     IDLE("Ready", 0, 8),
     QUALITY_ANALYSIS("Analyzing document quality", 1, 8),
     IMAGE_ENHANCEMENT("Enhancing image & deskewing", 2, 8),
-    PRIMARY_OCR("Running primary OCR", 3, 8),
+    PRIMARY_OCR("Running fast dual-script OCR", 3, 8),
     CONFIDENCE_ANALYSIS("Scoring word confidence", 4, 8),
-    SECONDARY_OCR("Re-scanning low-confidence crops", 5, 8),
-    CLOUD_COMPARISON("Comparing with configured AI", 6, 8),
+    SECONDARY_OCR("Verifying low-confidence lines", 5, 8),
+    CLOUD_COMPARISON("Running online OCR & AI check", 6, 8),
     ERROR_DETECTION("Detecting errors & reading order", 7, 8),
     COMPLETED("Document ready", 8, 8),
     CANCELLED("Processing paused", 0, 8),
@@ -193,5 +203,6 @@ data class ProcessingProgress(
     val stage: PipelineStage = PipelineStage.IDLE,
     val currentPage: Int = 0,
     val totalPages: Int = 0,
-    val detailMessage: String = ""
+    val detailMessage: String = "",
+    val elapsedMs: Long = 0L
 )

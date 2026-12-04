@@ -56,6 +56,7 @@ import com.example.domain.model.AiProviderConfig
 import com.example.domain.model.OcrEngineMode
 import com.example.domain.model.OfflineLanguagePack
 import com.example.domain.model.ScriptPreference
+import com.example.domain.model.SpeedOptimizationMode
 import com.example.ui.theme.VerifiedGreen
 
 @Composable
@@ -157,16 +158,31 @@ fun OfflineModelsScreen(
 @Composable
 fun CloudAiSettingsScreen(
     config: AiProviderConfig,
+    isOnline: Boolean,
     onModeChange: (OcrEngineMode) -> Unit,
-    onSaveProvider: (String, String, String, String, Boolean, Boolean, Boolean) -> Unit,
+    onSaveProvider: (
+        speedMode: SpeedOptimizationMode,
+        providerType: String,
+        providerName: String,
+        endpointUrl: String,
+        apiKey: String,
+        modelId: String,
+        askPermissionBeforeUpload: Boolean,
+        cloudComparisonEnabled: Boolean,
+        onlineProofreadEnabled: Boolean,
+        preferOnlineVoice: Boolean
+    ) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var speedMode by remember(config.speedMode) { mutableStateOf(config.speedMode) }
+    var providerType by remember(config.providerType) { mutableStateOf(config.providerType) }
     var providerName by remember(config.providerName) { mutableStateOf(config.providerName) }
     var endpointUrl by remember(config.endpointUrl) { mutableStateOf(config.endpointUrl) }
     var apiKey by remember(config.apiKey) { mutableStateOf(config.apiKey) }
     var modelId by remember(config.modelId) { mutableStateOf(config.modelId) }
     var askBeforeUpload by remember(config.askPermissionBeforeUpload) { mutableStateOf(config.askPermissionBeforeUpload) }
     var cloudCompareEnabled by remember(config.cloudComparisonEnabled) { mutableStateOf(config.cloudComparisonEnabled) }
+    var onlineProofreadEnabled by remember(config.onlineProofreadEnabled) { mutableStateOf(config.onlineProofreadEnabled) }
     var preferOnlineVoice by remember(config.preferOnlineVoiceWhenAvailable) { mutableStateOf(config.preferOnlineVoiceWhenAvailable) }
     var savedToast by remember { mutableStateOf(false) }
 
@@ -177,7 +193,7 @@ fun CloudAiSettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("OCR Engine & Cloud AI Settings", style = MaterialTheme.typography.headlineMedium)
+        Text("Internet OCR, AI Speed & Privacy", style = MaterialTheme.typography.headlineMedium)
 
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -187,9 +203,31 @@ fun CloudAiSettingsScreen(
             Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.CloudOff, contentDescription = null)
                 Text(
-                    "Built-in Gemini/Firebase Cloud API is disabled. LuminaScan runs 100% locally offline by default, with optional user-supplied OpenAI-compatible Vision API configuration below.",
+                    if (isOnline) {
+                        "Internet Connected: Free keyless LanguageTool proofreading is active in Auto/Online modes (powered by languagetool.org). You can also add an OCR.space or OpenAI-compatible Vision endpoint below."
+                    } else {
+                        "Device is currently offline. LuminaScan automatically uses fast bundled on-device ML Kit & offline TTS."
+                    },
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+        }
+
+        Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("AI Processing Speed Optimization", style = MaterialTheme.typography.titleSmall)
+                SpeedOptimizationMode.entries.forEach { sm ->
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = speedMode == sm,
+                            onClick = { speedMode = sm }
+                        )
+                        Column {
+                            Text(sm.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(sm.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
         }
 
@@ -215,13 +253,21 @@ fun CloudAiSettingsScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Privacy & Voice Fallback", style = MaterialTheme.typography.titleSmall)
+                    Text("Internet OCR, Proofreading & Voice", style = MaterialTheme.typography.titleSmall)
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Ask before uploading to Cloud AI", style = MaterialTheme.typography.bodyMedium)
-                        Text("Never silently upload private documents", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Free Online OCR Proofread (No Login)", style = MaterialTheme.typography.bodyMedium)
+                        Text("Checks spelling & spacing online via languagetool.org", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = onlineProofreadEnabled, onCheckedChange = { onlineProofreadEnabled = it })
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Ask before uploading images to Cloud", style = MaterialTheme.typography.bodyMedium)
+                        Text("Never silently upload private photos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = askBeforeUpload, onCheckedChange = { askBeforeUpload = it })
                 }
@@ -236,8 +282,8 @@ fun CloudAiSettingsScreen(
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Enable Custom Cloud AI Provider", style = MaterialTheme.typography.bodyMedium)
-                        Text("Optional user-configured Vision endpoint for uncertain crops", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Enable External Online OCR / Vision API", style = MaterialTheme.typography.bodyMedium)
+                        Text("Connect OCR.space or OpenAI-compatible Vision API", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = cloudCompareEnabled, onCheckedChange = { cloudCompareEnabled = it })
                 }
@@ -247,7 +293,29 @@ fun CloudAiSettingsScreen(
         if (cloudCompareEnabled) {
             Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Custom AI Provider (Stored Locally Only)", style = MaterialTheme.typography.titleSmall)
+                    Text("Online OCR / Vision Endpoint (Stored Locally)", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                providerType = "OCR_SPACE"
+                                providerName = "OCR.space Engine 2"
+                                endpointUrl = "https://api.ocr.space/parse/image"
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("OCR.space")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                providerType = "OPENAI_VISION"
+                                providerName = "OpenAI-Compatible Vision"
+                                if (endpointUrl == "https://api.ocr.space/parse/image") endpointUrl = ""
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Vision AI")
+                        }
+                    }
                     OutlinedTextField(
                         value = providerName,
                         onValueChange = { providerName = it },
@@ -258,18 +326,20 @@ fun CloudAiSettingsScreen(
                     OutlinedTextField(
                         value = endpointUrl,
                         onValueChange = { endpointUrl = it },
-                        label = { Text("OpenAI-Compatible Chat Completions URL") },
-                        placeholder = { Text("https://api.example.com/v1/chat/completions") },
+                        label = { Text(if (providerType == "OCR_SPACE") "OCR.space Endpoint URL" else "OpenAI-Compatible URL") },
+                        placeholder = { Text(if (providerType == "OCR_SPACE") "https://api.ocr.space/parse/image" else "https://api.example.com/v1/chat/completions") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = modelId,
-                        onValueChange = { modelId = it },
-                        label = { Text("Vision Model ID") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (providerType != "OCR_SPACE") {
+                        OutlinedTextField(
+                            value = modelId,
+                            onValueChange = { modelId = it },
+                            label = { Text("Vision Model ID") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
@@ -285,12 +355,15 @@ fun CloudAiSettingsScreen(
         Button(
             onClick = {
                 onSaveProvider(
+                    speedMode,
+                    providerType,
                     providerName,
                     endpointUrl,
                     apiKey,
                     modelId,
                     askBeforeUpload,
                     cloudCompareEnabled,
+                    onlineProofreadEnabled,
                     preferOnlineVoice
                 )
                 savedToast = true

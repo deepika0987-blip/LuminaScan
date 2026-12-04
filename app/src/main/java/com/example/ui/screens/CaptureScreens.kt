@@ -382,6 +382,7 @@ fun ImportPdfScreen(
 fun ImageToTextScreen(
     progress: ProcessingProgress,
     onImageReadyForOcr: (Uri, String, DocumentSourceType) -> Unit,
+    onBatchPhotosSelected: (List<Uri>, String) -> Unit,
     onCancelProcessing: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -396,6 +397,14 @@ fun ImageToTextScreen(
     var showEnhanced by remember { mutableStateOf(true) }
     var isPreviewEnhancing by remember { mutableStateOf(false) }
 
+    val batchPhotoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = 25)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onBatchPhotosSelected(uris, "Batch_Photos_${uris.size}_Pages")
+        }
+    }
+
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -406,9 +415,17 @@ fun ImageToTextScreen(
                 val bmp = withContext(Dispatchers.IO) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         val src = ImageDecoder.createSource(context.contentResolver, uri)
-                        ImageDecoder.decodeBitmap(src) { d, _, _ ->
+                        ImageDecoder.decodeBitmap(src) { d, info, _ ->
                             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                             d.isMutableRequired = true
+                            val largest = kotlin.math.max(info.size.width, info.size.height)
+                            if (largest > 1500 && largest > 0) {
+                                val s = 1500f / largest
+                                d.setTargetSize(
+                                    (info.size.width * s).roundToInt().coerceAtLeast(1),
+                                    (info.size.height * s).roundToInt().coerceAtLeast(1)
+                                )
+                            }
                         }
                     } else {
                         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
@@ -439,21 +456,34 @@ fun ImageToTextScreen(
     ) {
         Text("Image to Text & Enhancer", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Inspect image quality before OCR. Original photo is preserved separately; uncertain areas are flagged rather than guessed.",
+            "Inspect image quality or batch-upload multiple photos at once. AI Fast-Path speeds up clean scans automatically.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        FilledTonalButton(
-            onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            enabled = !isBusy,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("pick_image_button")
-        ) {
-            Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Select Photo from Gallery (Photo Picker)")
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(
+                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = !isBusy,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("pick_image_button")
+            ) {
+                Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("1 Photo")
+            }
+            OutlinedButton(
+                onClick = { batchPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = !isBusy,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("batch_pick_images_button")
+            ) {
+                Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Batch Photos")
+            }
         }
 
         if (isPreviewEnhancing) {

@@ -64,6 +64,29 @@ class LuminaScanPipelineTest {
     }
 
     @Test
+    fun `ai turbo speed mode uses fast-path on clean high-resolution scan`() = runTest {
+        val w = 1100
+        val h = 1500
+        val clean = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val rowWhite = IntArray(w) { Color.WHITE }
+        val rowText = IntArray(w) { x -> if (x in 80..950) Color.BLACK else Color.WHITE }
+        for (y in 0 until h) {
+            val isTextBand = (y % 120) in 20..44
+            clean.setPixels(if (isTextBand) rowText else rowWhite, 0, w, 0, y, w, 1)
+        }
+
+        val engine = ImageEnhancementEngine()
+        val result = engine.analyzeAndEnhance(clean, com.example.domain.model.SpeedOptimizationMode.AI_TURBO)
+
+        assertTrue(
+            "Expected AI Fast-Path in ${result.metrics}",
+            result.metrics.appliedEnhancements.any { it.contains("Fast-Path") }
+        )
+        clean.recycle()
+        result.enhancedBitmap.recycle()
+    }
+
+    @Test
     fun `multi-column reading order sorts left column before right column and flags duplicates`() {
         val engine = LocalOcrEngine()
         val raw = listOf(

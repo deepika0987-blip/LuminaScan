@@ -16,6 +16,7 @@ import com.example.domain.model.OcrEngineMode
 import com.example.domain.model.OfflineLanguagePack
 import com.example.domain.model.ProcessingProgress
 import com.example.domain.model.ScriptPreference
+import com.example.domain.model.SpeedOptimizationMode
 import com.example.domain.model.WordToken
 import com.example.domain.model.WordVerificationStatus
 import com.example.engine.analysis.CrossDocMatchReport
@@ -144,6 +145,25 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun startBatchImagesCombined(
+        uris: List<Uri>,
+        title: String,
+        onComplete: (String) -> Unit
+    ) {
+        runWithPrivacyGate { permitted ->
+            pipeline.processBatchImagesAsSingleDoc(uris, title, config.value, permitted, onComplete)
+        }
+    }
+
+    fun startBatchMixedFiles(
+        uris: List<Uri>,
+        onAllComplete: (String?) -> Unit
+    ) {
+        runWithPrivacyGate { permitted ->
+            pipeline.processBatchFiles(uris, config.value, permitted, onAllComplete)
+        }
+    }
+
     fun resumePdf(docId: String) {
         runWithPrivacyGate { permitted ->
             pipeline.resumePdfProcessing(docId, config.value, permitted)
@@ -255,24 +275,36 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun updateSpeedMode(mode: SpeedOptimizationMode) {
+        viewModelScope.launch {
+            prefsRepo.updateConfig { it.copy(speedMode = mode) }
+        }
+    }
+
     fun updateAiProviderConfig(
+        speedMode: SpeedOptimizationMode,
+        providerType: String,
         providerName: String,
         endpointUrl: String,
         apiKey: String,
         modelId: String,
         askPermissionBeforeUpload: Boolean,
         cloudComparisonEnabled: Boolean,
+        onlineProofreadEnabled: Boolean,
         preferOnlineVoice: Boolean
     ) {
         viewModelScope.launch {
             prefsRepo.updateConfig {
                 it.copy(
+                    speedMode = speedMode,
+                    providerType = providerType,
                     providerName = providerName,
                     endpointUrl = endpointUrl,
                     apiKey = apiKey,
                     modelId = modelId,
                     askPermissionBeforeUpload = askPermissionBeforeUpload,
                     cloudComparisonEnabled = cloudComparisonEnabled,
+                    onlineProofreadEnabled = onlineProofreadEnabled,
                     preferOnlineVoiceWhenAvailable = preferOnlineVoice
                 )
             }
