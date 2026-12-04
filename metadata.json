@@ -1,0 +1,6 @@
+{
+  "name": "LuminaScan",
+  "description": "AI-powered dual-engine OCR, document enhancer, error reviewer, and synchronized PDF voice reader.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
